@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+<meta charset="utf-8">
+<title>Tir Nikalo</title>
+<meta name="claude:search" content="Tir Nikalo is an offline arrow-removal puzzle game similar to car parking jam puzzles. Tap a weapon to make it fly out in its direction if nothing blocks it. Earn coins to unlock 32 weapons and 32 colours. Also known as Arrow Escape or Arrow Jam.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{--bg:#fff;--ink:#000;--mute:#6b7280;--line:#dcdcdc;--tir:#000;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:light}
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%;background:#fff;color:#000;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:hidden}
+.wrap{max-width:520px;margin:0 auto;padding:16px;text-align:center}
+h1{margin:6px 0 2px;font-size:26px}
+.sub{color:var(--mute);font-size:14px;margin:0 0 12px}
+.bar{display:flex;justify-content:space-between;align-items:center;margin:8px 4px;font-weight:600}
+.hearts{font-size:22px;letter-spacing:2px}
+#board{display:grid;grid-template-columns:repeat(var(--n),1fr);width:min(92vw,480px);aspect-ratio:1;margin:8px auto;background:#fff;border:1px solid #000;border-radius:12px;padding:6px}
+.cell{position:relative;display:flex;align-items:center;justify-content:center;cursor:pointer;transition:transform .55s ease-in,opacity .55s;z-index:1;-webkit-tap-highlight-color:transparent}
+.cell svg{width:80%;height:80%}
+.cell.fly{z-index:5;opacity:0;pointer-events:none}
+.cell.shake{animation:sh .35s}
+.cell.hint svg{filter:drop-shadow(0 0 5px rgba(0,0,0,.45));animation:pu .6s infinite alternate}
+@keyframes sh{20%{transform:translateX(-6px)}40%{transform:translateX(6px)}60%{transform:translateX(-4px)}80%{transform:translateX(4px)}}
+@keyframes pu{to{transform:scale(1.15)}}
+.btns{display:flex;gap:10px;justify-content:center;margin-top:12px;flex-wrap:wrap}
+button{font:inherit;font-weight:600;padding:10px 18px;border-radius:12px;border:2px solid var(--line);background:#fff;color:#000;cursor:pointer}
+button.main,button.on{background:#000;border-color:#000;color:#fff}
+#msg{min-height:26px;margin-top:10px;font-weight:600}
+.coinbar{flex-wrap:wrap;display:flex;justify-content:center;align-items:center;gap:12px;font-size:18px;margin:4px 0}
+.coinbar button{padding:6px 12px;font-size:14px}
+#shop{display:none;width:min(92vw,480px);margin:12px auto 0;border:1px solid #000;border-radius:12px;padding:8px;text-align:left}
+.tabs{display:flex;gap:8px;margin-bottom:6px}.tabs button{flex:1;padding:8px}
+#list{max-height:50vh;overflow-y:auto}
+.row{display:flex;align-items:center;gap:12px;padding:6px 8px;border-top:1px solid var(--line)}
+.row .nm{flex:1;font-weight:600}
+.row button{padding:6px 12px;font-size:14px}
+.note{font-size:12px;color:var(--mute);margin-top:10px}
+#intro{position:fixed;inset:0;background:#fff;z-index:50;display:flex;align-items:center;justify-content:center;text-align:center;padding:24px;padding-top:calc(24px + env(safe-area-inset-top,0px));padding-bottom:calc(24px + env(safe-area-inset-bottom,0px))}
+#intro .ic{font-size:72px;line-height:1}
+#intro h2{font-size:38px;margin:12px 0 6px}
+#intro p{color:var(--mute);margin:0 0 28px;max-width:300px}
+#intro button{font-size:20px;padding:14px 48px;border-radius:16px}
+</style>
+</head>
+<body>
+<div id="intro"><div><div class="ic" id="introIc">🏹</div><h2 id="introH"></h2><p id="introP"></p><button id="introBtn" class="main">▶ Start</button></div></div>
+<div class="wrap">
+  <h1>🏹 Tir Nikalo</h1>
+  <p class="sub">Hathiyar par tap karo, wo apni disha mein ud jayega. Aage koi doosra hai to pehle use hatao!</p>
+  <div class="coinbar"><span>🪙 <b id="coins">0</b></span><button id="shopBtn">🛍️ Dukaan</button><button id="musicBtn">🎵</button><button id="sfxBtn">🔊</button></div>
+  <div class="bar"><span id="lvl">Level 1</span><span class="hearts" id="hearts"></span><span id="left"></span></div>
+  <div id="board"></div>
+  <div id="msg"></div>
+  <div id="shop"><div class="tabs"><button id="tabW" class="on">⚔️ Hathiyar (32)</button><button id="tabC">🎨 Rang (32)</button></div><div id="list"></div></div>
+  <div class="btns">
+    <button id="hintBtn">💡 Hint</button>
+    <button id="restartBtn">🔄 Dobara</button>
+    <button id="nextBtn" class="main" style="display:none">Agla Level ➜</button>
+  </div>
+  <p class="note">📴 Ye game offline chalta hai. Internet ki zaroorat nahi.</p>
+</div>
+<script>
+var DR=[-1,0,1,0],DC=[0,1,0,-1];
+var level=1,n=4,arrows=[],lives=3,maxLives=3,hints=3,over=false;
+var board=document.getElementById("board");
+function sizeFor(l){return Math.min(3+l,10);}
+function livesFor(l){return l<4?3:(l<8?2:1);}
+function hintsFor(l){return Math.max(1,4-Math.floor(l/3));}
+function at(r,c){for(var i=0;i<arrows.length;i++){var a=arrows[i];if(!a.gone&&a.r===r&&a.c===c)return a;}return null;}
+function blocked(a){var r=a.r+DR[a.d],c=a.c+DC[a.d];
+  while(r>=0&&r<n&&c>=0&&c<n){if(at(r,c))return true;r+=DR[a.d];c+=DC[a.d];}
+  return false;}
+function freeDirs(a){var o=[];for(var d=0;d<4;d++){if(!blocked({r:a.r,c:a.c,d:d}))o.push(d);}return o;}
+function gen1(){
+  arrows=[];var dens=Math.min(0.7+level*0.03,0.92);
+  for(var r=0;r<n;r++)for(var c=0;c<n;c++)if(Math.random()<dens)arrows.push({r:r,c:c,d:Math.floor(Math.random()*4),gone:false});
+  if(arrows.length<3)arrows.push({r:0,c:0,d:1,gone:false});
+  var left=arrows.length;
+  while(left>0){
+    var moved=false;
+    for(var i=0;i<arrows.length;i++){var a=arrows[i];if(!a.gone&&!blocked(a)){a.gone=true;left--;moved=true;}}
+    if(!moved){for(var j=0;j<arrows.length;j++){var b=arrows[j];if(b.gone)continue;var f=freeDirs(b);if(f.length){b.d=f[Math.floor(Math.random()*f.length)];break;}}}
+  }
+  arrows.forEach(function(a){a.gone=false;});
+}
+function depth(){
+  var rounds=0;
+  while(true){var free=arrows.filter(function(a){return !a.gone&&!blocked(a);});if(!free.length)break;free.forEach(function(a){a.gone=true;});rounds++;}
+  arrows.forEach(function(a){a.gone=false;});return rounds;
+}
+function generate(){
+  var target=Math.min(2+level,14),best=null,bd=-1;
+  for(var t=0;t<80;t++){gen1();var d=depth();
+    if(d>bd){bd=d;best=arrows.map(function(a){return {r:a.r,c:a.c,d:a.d,gone:false};});}
+    if(d>=target)break;}
+  arrows=best;
+}
+/* ---- 32 hathiyar (sab upar ki taraf point karte hain) ---- */
+var W=[
+["Tir",'<path d="M12 20V4"/><path d="M7 9l5-5 5 5"/>','<circle cx="12" cy="20.5" r="1.1"/>'],
+["Talwar",'<path d="M12 2c2.5 3 2.5 8 1.5 13h-3C9.5 10 9.5 5 12 2z"/><path d="M7.5 15h9"/><path d="M12 15v5"/>','<circle cx="12" cy="21" r="1.2"/>'],
+["Bhala",'<path d="M12 22V9"/><path d="M12 2l4 7H8z"/><path d="M10 12h4"/>'],
+["Kulhadi",'<path d="M12 22V3"/><path d="M12 4h4c3 2 3 5 0 7h-4"/>'],
+["Trishul",'<path d="M12 22V8"/><path d="M7 3v5h10V3"/><path d="M12 2v6"/>'],
+["Gada",'<path d="M12 22V12"/><circle cx="12" cy="7.5" r="4.5"/><path d="M12 1.5V3M12 12v-1.5M5.5 7.5H7M17 7.5h1.5"/>'],
+["Khanjar",'<path d="M12 2l3 11H9z"/><path d="M8 13h8"/><path d="M12 13v7"/>','<circle cx="12" cy="21" r="1.2"/>'],
+["Katar",'<path d="M12 2v14"/><path d="M9 5l3-3 3 3"/><path d="M8 16h8"/><path d="M12 16v5"/>'],
+["Dhanush-Baan",'<path d="M12 3v17"/><path d="M9 6l3-3 3 3"/><path d="M5 12c1 6 13 6 14 0"/>'],
+["Chakra",'<circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/>'],
+["Kunai",'<path d="M12 2l4 8-4 6-4-6z"/><path d="M12 16v3"/><circle cx="12" cy="21" r="1.8"/>'],
+["Shuriken",'<path d="M12 2l2.5 7.5L22 12l-7.5 2.5L12 22l-2.5-7.5L2 12l7.5-2.5z"/>'],
+["Hathoda",'<path d="M12 22V9"/><path d="M6 3h12v6H6z"/>'],
+["Barchi",'<path d="M12 22V6"/><path d="M12 2l3 4H9z"/><path d="M9 12h6"/>'],
+["Farsa",'<path d="M12 22V3"/><path d="M12 4H8c-3 2-3 5 0 7h4"/><path d="M12 4h4c3 2 3 5 0 7h-4"/>'],
+["Kaanta Gada",'<path d="M12 22V13"/><path d="M12 2l3 4 4 1-3 3 1 4-5-2-5 2 1-4-3-3 4-1z"/>'],
+["Chhuri",'<path d="M12 2c3 4 3 9 1 13h-2c-2-4-2-9 1-13z"/><path d="M10 15h4v6h-4z"/>'],
+["Sabre",'<path d="M10 2c6 3 6 10 2 15"/><path d="M8 17h8"/><path d="M12 17v4"/>'],
+["Pattisa",'<path d="M12 2l3 4v10H9V6z"/><path d="M12 6v10"/><path d="M8 16h8M12 16v5"/>'],
+["Dohra Bhala",'<path d="M12 2v20"/><path d="M12 2l3 5H9z"/><path d="M12 22l3-5H9z"/>'],
+["Gandasa",'<path d="M12 22V4"/><path d="M12 4l7 2-2 6-5-2"/>'],
+["Nunchaku",'<path d="M9 3v8"/><path d="M9 11q3 2 6 0"/><path d="M15 11v10"/>'],
+["Hansiya",'<path d="M12 22V6"/><path d="M12 6c4-4 8 0 6 4"/>'],
+["Danda",'<path d="M12 22V3"/><path d="M10 3h4M10 22h4"/>'],
+["Brahmastra",'<path d="M12 22V6"/><path d="M12 2l3 4H9z"/><path d="M8 10l4 2 4-2M8 15l4 2 4-2"/>'],
+["Sudarshan",'<circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5"/><path d="M12 2l1.5 5h-3zM12 22l1.5-5h-3zM2 12l5-1.5v3zM22 12l-5-1.5v3z"/>'],
+["Vajra",'<path d="M12 2v20"/><path d="M8 5l4-3 4 3M8 19l4 3 4-3"/><path d="M9 8h6M9 16h6"/>'],
+["Pinaka",'<path d="M8 3c9 6 9 12 0 18"/><path d="M8 3v18"/><path d="M8 12h12"/>'],
+["Gandiva",'<path d="M7 3c9 5 9 13 0 18"/><path d="M7 3v18"/><path d="M7 12h13M17 9l3 3-3 3"/>'],
+["Lathi-Gola",'<path d="M12 22V9"/><circle cx="12" cy="6" r="3"/>'],
+["Jambiya",'<path d="M12 2c-3 5-3 10 0 14 3-4 3-9 0-14z"/><path d="M9 16h6M12 16v5"/>'],
+["Do Tir",'<path d="M9 21V4M15 21V4"/><path d="M6 8l3-4 3 4M12 8l3-4 3 4"/>']
+];
+/* ---- 32 rang ---- */
+var C=[["Kaala","#000000"],["Laal","#e11d48"],["Neela","#2563eb"],["Hara","#16a34a"],["Narangi","#f97316"],["Baingani","#9333ea"],["Sunehri","#ca8a04"],["Gulabi","#ec4899"],["Aasmani","#0ea5e9"],["Pista","#84cc16"],["Firoza","#14b8a6"],["Maroon","#7f1d1d"],["Gehra Neela","#1e3a8a"],["Jungle","#166534"],["Sona","#d4a017"],["Chandi","#94a3b8"],["Kesariya","#ff9933"],["Mehroon","#9f1239"],["Neel Kamal","#4f46e5"],["Phalsa","#be185d"],["Haldi","#eab308"],["Mint","#34d399"],["Coral","#fb7185"],["Bhura","#78350f"],["Slate","#475569"],["Lavender","#a78bfa"],["Chikoo","#a16207"],["Sagar","#0369a1"],["Tamba","#b45309"],["Jamuni","#581c87"],["Neon Hara","#22c55e"],["Tez Laal","#ef4444"]];
+function wPrice(i){return i*100;} function cPrice(i){return i*60;}
+var coins=0,wOwned=[0],wSel=0,cOwned=[0],cSel=0,tab="w";
+try{var sv=JSON.parse(localStorage.getItem("tir_save2")||"null");if(sv){coins=sv.coins||0;wOwned=sv.wo||[0];wSel=sv.ws||0;cOwned=sv.co||[0];cSel=sv.cs||0;}}catch(e){}
+function save(){try{localStorage.setItem("tir_save2",JSON.stringify({coins:coins,wo:wOwned,ws:wSel,co:cOwned,cs:cSel}));}catch(e){}}
+function wInner(i,col){col=col||"var(--tir)";var w=W[i];
+  return '<g fill="none" style="stroke:'+col+'" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round">'+w[1]+'</g>'+(w[2]?'<g style="fill:'+col+'">'+w[2]+'</g>':'');}
+function applyCol(){document.documentElement.style.setProperty("--tir",C[cSel][1]);}
+function applyWeapon(){arrows.forEach(function(a){if(a.el){var s=a.el.querySelector("svg");if(s)s.innerHTML=wInner(wSel);}});}
+function showCoins(){document.getElementById("coins").textContent=coins;}
+function addCoins(k){coins+=k;save();showCoins();}
+function say(t){document.getElementById("msg").textContent=t;}
+function render(){
+  board.style.setProperty("--n",n);board.innerHTML="";
+  arrows.forEach(function(a,i){
+    var el=document.createElement("div");el.className="cell";
+    el.style.gridRow=a.r+1;el.style.gridColumn=a.c+1;
+    el.innerHTML='<svg viewBox="0 0 24 24" style="transform:rotate('+(a.d*90)+'deg)">'+wInner(wSel)+'</svg>';
+    el.addEventListener("click",function(){tap(i,el);});
+    a.el=el;board.appendChild(el);
+  });
+  stats();
+}
+function stats(){
+  document.getElementById("lvl").textContent="Level "+level;
+  document.getElementById("hearts").textContent="❤️".repeat(lives)+"🖤".repeat(maxLives-lives);
+  document.getElementById("left").textContent="Bache: "+arrows.filter(function(a){return !a.gone;}).length;
+}
+function clearHint(){arrows.forEach(function(a){if(a.el)a.el.classList.remove("hint");});}
+function tap(i,el){
+  if(over)return;var a=arrows[i];if(a.gone)return;clearHint();
+  if(blocked(a)){
+    el.classList.remove("shake");void el.offsetWidth;el.classList.add("shake");
+    lives--;stats();sfxBlock();
+    if(lives<=0){over=true;sfxLose();say("😢 Game over! Dobara try karo.");}else say("❌ Aage koi hai! Pehle use hatao.");
+    return;
+  }
+  a.gone=true;say("");addCoins(10);sfxTap();
+  var dist=(n+2)*100;el.classList.add("fly");
+  el.style.transform="translate("+(DC[a.d]*dist)+"%,"+(DR[a.d]*dist)+"%)";
+  setTimeout(function(){el.style.display="none";},560);
+  stats();
+  if(arrows.every(function(x){return x.gone;})){
+    over=true;addCoins(50);setTimeout(sfxWin,500);say("🎉 Shabash! Level poora hua! +50 🪙 bonus");
+    document.getElementById("nextBtn").style.display="";
+  }
+}
+function start(){
+  n=sizeFor(level);maxLives=livesFor(level);lives=maxLives;hints=hintsFor(level);over=false;
+  document.getElementById("hintBtn").textContent="💡 Hint ("+hints+")";
+  document.getElementById("nextBtn").style.display="none";say("");
+  generate();render();
+}
+document.getElementById("restartBtn").onclick=start;
+document.getElementById("nextBtn").onclick=function(){level++;showIntro("level");};
+document.getElementById("hintBtn").onclick=function(){
+  if(over)return;clearHint();
+  if(hints<=0){say("Is level mein hint khatam!");return;}
+  hints--;this.textContent="💡 Hint ("+hints+")";
+  var f=arrows.filter(function(a){return !a.gone&&!blocked(a);});
+  if(f.length)f[0].el.classList.add("hint");
+};
+/* ---- sound (offline, koi file nahi) ---- */
+var AC=null,musicOn=true,sfxOn=true,mTimer=null,mStep=0;
+try{var sd=JSON.parse(localStorage.getItem("tir_snd")||"null");if(sd){musicOn=sd.m!==false;sfxOn=sd.s!==false;}}catch(e){}
+function saveSnd(){try{localStorage.setItem("tir_snd",JSON.stringify({m:musicOn,s:sfxOn}));}catch(e){}}
+function ac(){if(!AC){var C=window.AudioContext||window.webkitAudioContext;if(C)AC=new C();}if(AC&&AC.state==="suspended")AC.resume();return AC;}
+function tone(f,d,type,vol,delay,f2){
+  var a=ac();if(!a)return;var t=a.currentTime+(delay||0);
+  var o=a.createOscillator(),g=a.createGain();o.type=type||"sine";
+  o.frequency.setValueAtTime(f,t);if(f2)o.frequency.exponentialRampToValueAtTime(f2,t+d);
+  g.gain.setValueAtTime(0.0001,t);g.gain.exponentialRampToValueAtTime(vol,t+0.02);g.gain.exponentialRampToValueAtTime(0.0001,t+d);
+  o.connect(g);g.connect(a.destination);o.start(t);o.stop(t+d+0.05);
+}
+function sfxTap(){if(!sfxOn)return;tone(500,0.25,"sine",0.12,0,1400);tone(988,0.12,"triangle",0.1,0.12);tone(1319,0.18,"triangle",0.1,0.2);}
+function sfxBlock(){if(!sfxOn)return;tone(160,0.28,"square",0.12,0,80);}
+function sfxWin(){if(!sfxOn)return;[523,659,784,1047].forEach(function(f,i){tone(f,0.3,"triangle",0.14,i*0.13);});}
+function sfxLose(){if(!sfxOn)return;[392,330,262,196].forEach(function(f,i){tone(f,0.35,"triangle",0.14,i*0.18);});}
+var SC=[261.63,293.66,329.63,392,440,523.25];
+var MEL=[0,2,4,2,5,4,2,-1,3,4,5,4,2,0,2,-1,0,2,4,5,4,2,3,2,0,-1,2,4,3,1,0,-1];
+var BASS=[130.81,110,87.31,98];
+function hat(vol){
+  var a=ac();if(!a)return;var len=Math.floor(a.sampleRate*0.05),buf=a.createBuffer(1,len,a.sampleRate),d=buf.getChannelData(0);
+  for(var i=0;i<len;i++)d[i]=(Math.random()*2-1)*(1-i/len);
+  var src=a.createBufferSource(),g=a.createGain(),f=a.createBiquadFilter();f.type="highpass";f.frequency.value=6000;
+  g.gain.value=vol;src.buffer=buf;src.connect(f);f.connect(g);g.connect(a.destination);src.start();
+}
+function mStepPlay(){
+  if(!musicOn||!AC)return;
+  var m=MEL[mStep%MEL.length];
+  if(m>=0){tone(SC[m],0.6,"triangle",0.13,0);tone(SC[m]*2,0.4,"sine",0.04,0);}
+  if(mStep%8===0)tone(BASS[(mStep/8)%4|0],2.8,"sine",0.16,0);
+  if(mStep%4===0)tone(150,0.22,"sine",0.22,0,45);
+  if(mStep%2===1)hat(0.05);
+  mStep++;
+}
+function startMusic(){if(!musicOn||mTimer)return;ac();mTimer=setInterval(mStepPlay,340);}
+function stopMusic(){if(mTimer){clearInterval(mTimer);mTimer=null;}}
+function sndBtns(){document.getElementById("musicBtn").textContent=musicOn?"🎵":"🎵✖";document.getElementById("sfxBtn").textContent=sfxOn?"🔊":"🔇";}
+document.getElementById("musicBtn").onclick=function(){musicOn=!musicOn;saveSnd();sndBtns();if(musicOn)startMusic();else stopMusic();};
+document.getElementById("sfxBtn").onclick=function(){sfxOn=!sfxOn;saveSnd();sndBtns();ac();if(sfxOn)sfxTap();};
+document.addEventListener("visibilitychange",function(){if(document.hidden)stopMusic();else if(musicOn&&AC&&introDone)startMusic();});
+var introDone=false;sndBtns();
+/* ---- dukaan ---- */
+function renderShop(){
+  document.getElementById("tabW").className=tab==="w"?"on":"";
+  document.getElementById("tabC").className=tab==="c"?"on":"";
+  var h="";
+  if(tab==="w"){
+    W.forEach(function(w,i){var has=wOwned.indexOf(i)>=0,on=wSel===i;
+      h+='<div class="row"><svg viewBox="0 0 24 24" width="34" height="34">'+wInner(i,"#000")+'</svg><span class="nm">'+w[0]+'</span><button data-t="w" data-i="'+i+'"'+(on?' class="on"':'')+'>'+(on?"✔ Laga hua":(has?"Lagao":"Kharido 🪙"+wPrice(i)))+'</button></div>';});
+  }else{
+    C.forEach(function(c,i){var has=cOwned.indexOf(i)>=0,on=cSel===i;
+      h+='<div class="row"><svg viewBox="0 0 24 24" width="34" height="34">'+wInner(wSel,c[1])+'</svg><span class="nm">'+c[0]+'</span><button data-t="c" data-i="'+i+'"'+(on?' class="on"':'')+'>'+(on?"✔ Laga hua":(has?"Lagao":"Kharido 🪙"+cPrice(i)))+'</button></div>';});
+  }
+  var l=document.getElementById("list"),y=l.scrollTop;l.innerHTML=h;l.scrollTop=y;
+}
+document.getElementById("list").onclick=function(e){
+  var b=e.target.closest("button");if(!b)return;
+  var t=b.getAttribute("data-t"),i=+b.getAttribute("data-i");
+  var owned=t==="w"?wOwned:cOwned,p=t==="w"?wPrice(i):cPrice(i);
+  if(owned.indexOf(i)<0){
+    if(coins<p){say("Coins kam hain! Level khelo aur 🪙 kamao.");return;}
+    coins-=p;owned.push(i);showCoins();
+  }
+  if(t==="w"){wSel=i;applyWeapon();}else{cSel=i;applyCol();}
+  save();renderShop();say("");
+};
+document.getElementById("tabW").onclick=function(){tab="w";renderShop();};
+document.getElementById("tabC").onclick=function(){tab="c";renderShop();};
+document.getElementById("shopBtn").onclick=function(){
+  var s=document.getElementById("shop");
+  if(s.style.display==="block")s.style.display="none";else{renderShop();s.style.display="block";}
+};
+var introStage="home";
+function showIntro(st){
+  introStage=st;var h=document.getElementById("introH"),p=document.getElementById("introP");
+  if(st==="home"){document.getElementById("introIc").textContent="🏹";h.textContent="Tir Nikalo";p.textContent="Tir par tap karke use nikalo. Aage koi tir ho to pehle use hatao! 🎵 Sound on karke khelo.";}
+  else{document.getElementById("introIc").textContent="🎯";h.textContent="Level "+level;p.textContent="Grid "+sizeFor(level)+"×"+sizeFor(level)+"  •  "+livesFor(level)+" jaan  •  "+hintsFor(level)+" hint";}
+  document.getElementById("intro").style.display="flex";
+}
+document.getElementById("introBtn").onclick=function(){
+  ac();introDone=true;startMusic();
+  if(introStage==="home"){showIntro("level");}
+  else{document.getElementById("intro").style.display="none";start();}
+};
+applyCol();showCoins();showIntro("home");
+</script>
+</body>
+</html>
